@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PelletBlend — Materials Calculator</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #F7F4EF; --surface: #fff; --border: #E2DDD5;
+      --text: #1a1a1a; --muted: #888; --accent: #3a3a3a;
+      --green: #2d8653; --green-bg: #eaf5ef; --green-bd: #b5ddc6;
+      --red: #c0392b;   --red-bg: #fdf0ee;   --red-bd: #f0b8b2;
+      --blue: #1e6fa8;  --blue-bg: #e8f2fb;  --blue-bd: #a8cef0;
+      --orange: #c07a1a; --orange-bg: #fdf4e7; --orange-bd: #f0d09a;
+      --r: 14px; --rs: 8px;
+    }
+    body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; flex-direction:column; }
+
+    /* ── HEADER ── */
+    header { background:var(--surface); border-bottom:1px solid var(--border); padding:0 1.5rem; height:62px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:10; }
+    .logo { display:flex; align-items:center; gap:10px; }
+    .logo-icon { width:32px; height:32px; background:var(--accent); border-radius:8px; display:flex; align-items:center; justify-content:center; }
+    .logo-icon svg { width:18px; height:18px; fill:white; }
+    .logo-text { font-size:16px; font-weight:600; letter-spacing:-0.3px; }
+    .logo-sub  { font-size:10px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase; }
+    nav { display:flex; gap:3px; }
+    .tab-btn { border:none; background:none; cursor:pointer; padding:8px 15px; border-radius:var(--rs); font-family:inherit; font-size:13px; font-weight:500; color:var(--muted); transition:all .15s; }
+    .tab-btn:hover { background:var(--bg); color:var(--text); }
+    .tab-btn.active { background:var(--accent); color:#fff; }
+
+    /* sync status */
+    .sync-pill { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted); background:#f5f3ef; border:1px solid var(--border); border-radius:999px; padding:4px 12px; }
+    .sync-dot { width:7px; height:7px; border-radius:50%; background:var(--green); flex-shrink:0; transition:background .3s; }
+    .sync-dot.syncing { background:var(--orange); animation:pulse .8s infinite; }
+    .sync-dot.offline { background:var(--red); }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* ── PAGES ── */
+    .page { display:none; flex:1; }
+    .page.active { display:flex; flex-direction:column; }
+    .main-grid { max-width:1060px; margin:0 auto; width:100%; padding:1.75rem; display:grid; grid-template-columns:1fr 385px; gap:1.25rem; align-items:start; }
+    .full-width { max-width:1060px; margin:0 auto; width:100%; padding:1.75rem; }
+
+    /* ── PANELS ── */
+    .panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); overflow:hidden; margin-bottom:1.1rem; }
+    .panel:last-child { margin-bottom:0; }
+    .ph { padding:.9rem 1.25rem; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; }
+    .pt { font-size:11px; font-weight:600; letter-spacing:0.07em; text-transform:uppercase; color:var(--muted); }
+    .pb { padding:1.25rem; }
+
+    /* ── COLOR PICKER ── */
+    .color-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:9px; }
+    .color-btn { border:2px solid transparent; border-radius:12px; padding:11px 5px 9px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:7px; background:var(--bg); transition:all .15s; position:relative; }
+    .color-btn:hover { background:#f0ede8; }
+    .color-btn.active { border-color:var(--accent); background:var(--surface); }
+    .color-btn.active::after { content:''; position:absolute; top:5px; right:5px; width:6px; height:6px; border-radius:50%; background:var(--accent); }
+    .cswatch { width:38px; height:38px; border-radius:50%; border:1px solid rgba(0,0,0,.10); }
+    .clabel { font-size:10px; color:var(--muted); font-weight:500; }
+
+    /* ── STYLE PICKER ── */
+    .style-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .style-btn { border:2px solid var(--border); border-radius:var(--r); padding:13px; cursor:pointer; background:var(--bg); text-align:left; transition:all .15s; position:relative; }
+    .style-btn:hover { background:#f0ede8; }
+    .style-btn.active { border-color:var(--accent); background:var(--surface); }
+    .sname { font-size:13px; font-weight:600; color:var(--text); margin-bottom:2px; }
+    .sratio { font-size:10px; color:var(--muted); font-family:'DM Mono',monospace; }
+    .stag { display:inline-block; margin-top:6px; font-size:9px; padding:2px 6px; border-radius:999px; background:#f0ede8; color:var(--muted); font-weight:500; text-transform:uppercase; letter-spacing:.04em; }
+
+    /* formula editor */
+    .edit-icon { position:absolute; top:9px; right:9px; width:20px; height:20px; border-radius:5px; background:rgba(0,0,0,.06); border:none; cursor:pointer; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:11px; transition:background .15s; padding:0; }
+    .edit-icon:hover { background:rgba(0,0,0,.13); color:var(--text); }
+    .formula-editor { display:none; margin-top:9px; padding-top:9px; border-top:1px solid rgba(0,0,0,.08); }
+    .formula-editor.open { display:block; }
+    .formula-row { display:flex; align-items:center; gap:7px; }
+    .formula-inp { width:48px; font-family:'DM Mono',monospace; font-size:15px; font-weight:600; text-align:center; border:2px solid var(--border); border-radius:var(--rs); padding:5px 3px; background:#fff; color:var(--text); outline:none; -moz-appearance:textfield; transition:border-color .15s; }
+    .formula-inp::-webkit-outer-spin-button, .formula-inp::-webkit-inner-spin-button { -webkit-appearance:none; }
+    .formula-inp:focus { border-color:var(--accent); }
+    .formula-colon { font-size:16px; font-weight:700; color:var(--muted); line-height:1; }
+    .formula-sublbl { font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; text-align:center; margin-top:2px; }
+    .formula-apply { margin-left:auto; padding:6px 11px; border:none; border-radius:var(--rs); background:var(--accent); color:#fff; font-family:inherit; font-size:10px; font-weight:600; cursor:pointer; transition:opacity .15s; white-space:nowrap; }
+    .formula-apply:hover { opacity:.85; }
+
+    /* ── INPUTS ── */
+    .fw { position:relative; }
+    .fw input { width:100%; font-family:'DM Mono',monospace; font-size:22px; font-weight:500; color:var(--text); background:var(--bg); border:2px solid var(--border); border-radius:var(--r); padding:11px 50px 11px 15px; outline:none; transition:border-color .15s, background .15s; -moz-appearance:textfield; }
+    .fw input::-webkit-outer-spin-button, .fw input::-webkit-inner-spin-button { -webkit-appearance:none; }
+    .fw input:focus { border-color:var(--accent); background:#fff; }
+    .fw input.computed { color:var(--muted); background:#f5f3ef; }
+    .fw input.sm { font-size:17px; padding:9px 44px 9px 13px; }
+    .fw input.mini { font-size:13px; padding:8px 42px 8px 11px; }
+    .utag { position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:12px; color:var(--muted); font-family:'DM Mono',monospace; pointer-events:none; }
+    .flr { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+    .fl  { font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .abadge { font-size:9px; padding:2px 7px; border-radius:999px; background:var(--accent); color:#fff; font-weight:500; text-transform:uppercase; opacity:0; transition:opacity .2s; }
+    .abadge.show { opacity:1; }
+    .or-div { display:flex; align-items:center; gap:9px; margin:10px 0; color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.05em; }
+    .or-div::before, .or-div::after { content:''; flex:1; height:1px; background:var(--border); }
+
+    /* ── RESULT PANEL ── */
+    .rformula { background:var(--bg); border:1px solid var(--border); border-radius:var(--rs); padding:9px 13px; font-size:11px; color:var(--muted); margin-bottom:.9rem; font-family:'DM Mono',monospace; }
+    .rbar { display:flex; height:6px; border-radius:999px; overflow:hidden; gap:2px; margin-bottom:5px; }
+    .rseg { border-radius:999px; transition:flex .3s; }
+    .rlabels { display:flex; justify-content:space-between; font-size:10px; color:var(--muted); margin-bottom:.9rem; font-family:'DM Mono',monospace; }
+    .rcard { border-radius:var(--r); padding:1rem; margin-bottom:9px; position:relative; overflow:hidden; }
+    .rcard-lbl { font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; margin-bottom:2px; }
+    .rcard-val { font-size:32px; font-weight:600; font-family:'DM Mono',monospace; line-height:1; }
+    .rcard-sub { font-size:11px; opacity:.65; margin-top:2px; }
+    .pdots { position:absolute; right:11px; bottom:11px; display:flex; flex-wrap:wrap; gap:2px; max-width:90px; justify-content:flex-end; }
+    .dot { border-radius:50%; display:inline-block; opacity:.4; }
+    .trow { border-top:1px solid var(--border); padding-top:.9rem; display:flex; justify-content:space-between; align-items:center; margin-top:3px; }
+    .tlbl { font-size:12px; color:var(--muted); font-weight:500; }
+    .tval { font-size:18px; font-weight:600; font-family:'DM Mono',monospace; }
+
+    /* remaining box */
+    .rem-box { margin-top:.9rem; border-radius:var(--rs); border:1px solid var(--border); overflow:hidden; }
+    .rem-box-header { padding:7px 13px; background:var(--bg); border-bottom:1px solid var(--border); font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .rem-box-body { padding:10px 13px; font-size:11px; line-height:2; }
+    .rem-row { display:flex; justify-content:space-between; align-items:center; }
+    .rem-size { color:var(--muted); }
+    .rem-nums { display:flex; align-items:center; gap:5px; font-family:'DM Mono',monospace; }
+    .rem-left { font-weight:600; }
+    .rem-left.ok   { color:var(--green); }
+    .rem-left.warn { color:var(--orange); }
+    .rem-left.bad  { color:var(--red); }
+
+    .use-btn { width:100%; margin-top:.9rem; padding:12px; border:none; border-radius:var(--r); background:var(--accent); color:#fff; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer; letter-spacing:.02em; transition:opacity .15s, transform .1s; }
+    .use-btn:hover { opacity:.88; }
+    .use-btn:active { transform:scale(.98); }
+    .use-btn:disabled { opacity:.28; cursor:not-allowed; }
+
+    .notes-wrap { margin-top:.9rem; }
+    .notes-lbl { font-size:10px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; justify-content:space-between; }
+    .notes-opt { font-size:10px; font-weight:400; color:var(--muted); text-transform:none; letter-spacing:0; }
+    textarea.nta { width:100%; font-family:inherit; font-size:12px; color:var(--text); background:var(--bg); border:2px solid var(--border); border-radius:var(--rs); padding:9px 11px; outline:none; resize:vertical; min-height:56px; transition:border-color .15s; line-height:1.5; }
+    textarea.nta:focus { border-color:var(--accent); background:#fff; }
+    textarea.nta::placeholder { color:#bbb; }
+
+    /* ── INVENTORY ── */
+    .sf-grid { display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:9px; align-items:end; }
+    .form-lbl { font-size:10px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
+    select { width:100%; font-family:'DM Mono',monospace; font-size:13px; color:var(--text); background:var(--bg); border:2px solid var(--border); border-radius:var(--rs); padding:9px 10px; outline:none; cursor:pointer; transition:border-color .15s; }
+    select:focus { border-color:var(--accent); }
+    .add-btn { padding:9px 15px; border:none; border-radius:var(--rs); background:var(--accent); color:#fff; font-family:inherit; font-size:12px; font-weight:600; cursor:pointer; height:40px; white-space:nowrap; transition:opacity .15s; }
+    .add-btn:hover { opacity:.85; }
+    .sov-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:11px; }
+    .sov-card { border:1px solid var(--border); border-radius:var(--r); overflow:hidden; }
+    .sov-head { padding:8px 11px; display:flex; align-items:center; gap:7px; border-bottom:1px solid var(--border); background:var(--bg); }
+    .sov-dot { width:12px; height:12px; border-radius:50%; border:1px solid rgba(0,0,0,.12); flex-shrink:0; }
+    .sov-name { font-size:11px; font-weight:600; }
+    .sov-body { padding:10px 11px; }
+    .sov-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:2px; }
+    .sov-type { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; font-weight:500; }
+    .sov-val { font-size:13px; font-weight:600; font-family:'DM Mono',monospace; }
+    .sov-val.low { color:var(--red); }
+    .bar-wrap { height:3px; background:var(--border); border-radius:99px; margin-top:2px; margin-bottom:8px; }
+    .bar-fill { height:3px; border-radius:99px; background:var(--accent); transition:width .4s; }
+    .bar-fill.low { background:var(--red); }
+    .sov-total { font-size:10px; color:var(--muted); text-align:right; margin-top:2px; font-family:'DM Mono',monospace; }
+
+    /* ── TRANSACTIONS ── */
+    .tx-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th { font-size:10px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:7px 12px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap; }
+    td { padding:9px 12px; border-bottom:1px solid var(--border); vertical-align:middle; }
+    tr:last-child td { border-bottom:none; }
+    tr:hover td { background:var(--bg); }
+    .chip { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:600; padding:2px 8px; border-radius:999px; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
+    .chip.in    { background:var(--green-bg); color:var(--green); border:1px solid var(--green-bd); }
+    .chip.blend { background:var(--blue-bg);  color:var(--blue);  border:1px solid var(--blue-bd); }
+    .amt { font-family:'DM Mono',monospace; font-weight:600; }
+    .amt.pos { color:var(--green); }
+    .amt.neg { color:var(--red); }
+    .cpill { display:inline-flex; align-items:center; gap:4px; }
+    .cpip { width:9px; height:9px; border-radius:50%; border:1px solid rgba(0,0,0,.12); flex-shrink:0; }
+    .rem-cell { font-size:10px; line-height:1.8; font-family:'DM Mono',monospace; color:var(--muted); }
+    .rem-cell span.ok   { color:var(--green);  font-weight:600; }
+    .rem-cell span.warn { color:var(--orange); font-weight:600; }
+    .rem-cell span.bad  { color:var(--red);    font-weight:600; }
+    .res-cell { font-size:11px; color:var(--text); max-width:160px; }
+    .res-cell.empty { color:var(--muted); font-style:italic; }
+    .res-edit-btn { display:inline-block; margin-top:3px; font-size:10px; color:var(--blue); cursor:pointer; border:none; background:none; font-family:inherit; padding:0; text-decoration:underline; }
+    .iew { margin-top:5px; display:flex; gap:5px; align-items:flex-start; }
+    .iew textarea { font-family:inherit; font-size:11px; border:1.5px solid var(--border); border-radius:5px; padding:4px 7px; outline:none; resize:none; width:130px; min-height:40px; transition:border-color .15s; }
+    .iew textarea:focus { border-color:var(--accent); }
+    .isb { padding:4px 8px; border:none; border-radius:5px; background:var(--accent); color:#fff; font-family:inherit; font-size:10px; font-weight:600; cursor:pointer; }
+    .empty-state { text-align:center; padding:2.5rem; color:var(--muted); font-size:12px; }
+    .empty-icon { font-size:28px; display:block; margin-bottom:8px; opacity:.4; }
+
+    /* loading overlay */
+    .loading-overlay { position:fixed; inset:0; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; z-index:100; }
+    .spinner { width:32px; height:32px; border:3px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .loading-text { font-size:13px; color:var(--muted); }
+    .loading-overlay.hidden { display:none; }
+
+    .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(70px); background:var(--accent); color:#fff; padding:9px 20px; border-radius:999px; font-size:12px; font-weight:500; z-index:999; transition:transform .3s; pointer-events:none; white-space:nowrap; }
+    .toast.show { transform:translateX(-50%) translateY(0); }
+    .toast.error { background:var(--red); }
+
+    footer { text-align:center; padding:1rem; font-size:11px; color:var(--muted); border-top:1px solid var(--border); }
+
+    @media(max-width:760px) {
+      .main-grid { grid-template-columns:1fr; padding:1rem; }
+      .full-width { padding:1rem; }
+      .sov-grid { grid-template-columns:1fr 1fr; }
+      .sf-grid { grid-template-columns:1fr 1fr; }
+      nav .tab-btn { padding:7px 10px; font-size:12px; }
+    }
+
+    /* ── LOGIN SCREEN ── */
+    .login-screen { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; z-index:200; }
+    .login-screen.hidden { display:none; }
+    .login-card { background:var(--surface); border:1px solid var(--border); border-radius:var(--r); padding:2.5rem 2rem; width:100%; max-width:360px; box-shadow:0 4px 24px rgba(0,0,0,.07); }
+    .login-logo { display:flex; align-items:center; gap:10px; margin-bottom:2rem; justify-content:center; }
+    .login-logo-icon { width:36px; height:36px; background:var(--accent); border-radius:9px; display:flex; align-items:center; justify-content:center; }
+    .login-logo-icon svg { width:20px; height:20px; fill:white; }
+    .login-title { font-size:17px; font-weight:600; letter-spacing:-0.3px; }
+    .login-sub { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+    .login-label { font-size:11px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); margin-bottom:7px; display:block; }
+    .login-input-wrap { position:relative; margin-bottom:1rem; }
+    .login-input { width:100%; font-family:inherit; font-size:15px; color:var(--text); background:var(--bg); border:2px solid var(--border); border-radius:var(--rs); padding:11px 42px 11px 14px; outline:none; transition:border-color .15s; }
+    .login-input:focus { border-color:var(--accent); background:#fff; }
+    .login-input.err { border-color:var(--red); }
+    .toggle-pw { position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--muted); font-size:16px; padding:0; line-height:1; }
+    .login-btn { width:100%; padding:12px; border:none; border-radius:var(--rs); background:var(--accent); color:#fff; font-family:inherit; font-size:14px; font-weight:600; cursor:pointer; transition:opacity .15s, transform .1s; margin-top:.25rem; }
+    .login-btn:hover { opacity:.88; }
+    .login-btn:active { transform:scale(.98); }
+    .login-error { font-size:12px; color:var(--red); text-align:center; margin-top:.75rem; min-height:18px; }
+    .login-attempts { font-size:11px; color:var(--muted); text-align:center; margin-top:.4rem; }
+    .locked-box { text-align:center; padding:1rem 0; }
+    .locked-icon { font-size:32px; margin-bottom:.5rem; }
+    .locked-msg { font-size:13px; color:var(--red); font-weight:500; }
+    .locked-sub { font-size:11px; color:var(--muted); margin-top:.4rem; }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════ LOGIN SCREEN ══════════ -->
+<div class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="login-logo-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="14" cy="8" r="4.5"/><circle cx="18" cy="16" r="2.5"/></svg></div>
+      <div><div class="login-title">PelletBlend</div><div class="login-sub">Materials Calculator</div></div>
+    </div>
+
+    <!-- Login form -->
+    <div id="loginForm">
+      <label class="login-label" for="unInput">Username</label>
+      <div class="login-input-wrap">
+        <input class="login-input" type="text" id="unInput" placeholder="Enter username" autocomplete="username" onkeydown="if(event.key==='Enter')document.getElementById('pwInput').focus()" />
+      </div>
+      <label class="login-label" for="pwInput">Password</label>
+      <div class="login-input-wrap">
+        <input class="login-input" type="password" id="pwInput" placeholder="Enter password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()" />
+        <button class="toggle-pw" onclick="togglePw()" type="button" title="Show/hide">👁</button>
+      </div>
+      <button class="login-btn" onclick="doLogin()">Unlock App</button>
+      <div class="login-error" id="loginError"></div>
+      <div class="login-attempts" id="loginAttempts"></div>
+    </div>
+
+    <!-- Locked state -->
+    <div class="locked-box hidden" id="lockedBox">
+      <div class="locked-icon">🔒</div>
+      <div class="locked-msg">Too many failed attempts</div>
+      <div class="locked-sub" id="lockTimer">Try again in 60s</div>
+    </div>
+  </div>
+</div>
+
+<!-- Loading overlay -->
+<div class="loading-overlay hidden" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Connecting to Firebase…</div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="14" cy="8" r="4.5"/><circle cx="18" cy="16" r="2.5"/></svg></div>
+    <div><div class="logo-text">PelletBlend</div><div class="logo-sub">Materials Calculator</div></div>
+  </div>
+  <nav>
+    <button class="tab-btn active" onclick="showPage('calculator')">Calculator</button>
+    <button class="tab-btn"        onclick="showPage('inventory')">Inventory</button>
+    <button class="tab-btn"        onclick="showPage('transactions')">Transactions</button>
+  </nav>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <div class="sync-pill">
+      <div class="sync-dot" id="syncDot"></div>
+      <span id="syncLabel">Connecting…</span>
+    </div>
+    <button onclick="doLogout()" style="border:none;background:none;cursor:pointer;font-size:12px;color:var(--muted);font-family:inherit;font-weight:500;padding:4px 8px;border-radius:var(--rs);transition:background .15s;" onmouseover="this.style.background='var(--bg)'" onmouseout="this.style.background='none'" title="Log out">🔒 Logout</button>
+  </div>
+</header>
+
+<!-- ══════════ CALCULATOR ══════════ -->
+<div class="page active" id="page-calculator">
+  <div class="main-grid">
+    <div>
+
+      <!-- Color -->
+      <div class="panel">
+        <div class="ph">
+          <span class="pt">Pellet Color</span>
+          <span id="selColorLbl" style="font-size:11px;color:var(--muted);font-weight:500">Beige selected</span>
+        </div>
+        <div class="pb">
+          <div class="color-grid">
+            <button class="color-btn active" data-color="beige"     onclick="selColor('beige')"><div class="cswatch" style="background:#D4C5A9"></div><span class="clabel">Beige</span></button>
+            <button class="color-btn"        data-color="off-white" onclick="selColor('off-white')"><div class="cswatch" style="background:#F2EDE3;border-color:rgba(0,0,0,.06)"></div><span class="clabel">Off-white</span></button>
+            <button class="color-btn"        data-color="gray"      onclick="selColor('gray')"><div class="cswatch" style="background:#9B9B9B"></div><span class="clabel">Gray</span></button>
+            <button class="color-btn"        data-color="black"     onclick="selColor('black')"><div class="cswatch" style="background:#2C2C2C"></div><span class="clabel">Black</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blend Style -->
+      <div class="panel">
+        <div class="ph"><span class="pt">Blend Style</span></div>
+        <div class="pb">
+          <div class="style-grid">
+            <div class="style-btn active" data-style="hoverwave" id="sbtn-hoverwave" onclick="selStyle('hoverwave')">
+              <button class="edit-icon" onclick="toggleEditor(event,'hoverwave')" title="Edit formula">✏</button>
+              <div class="sname">Hoverwave</div>
+              <div class="sratio" id="sr-hoverwave">Small : Large = 1 : 1</div>
+              <span class="stag" id="stg-hoverwave">Equal Blend</span>
+              <div class="formula-editor" id="fed-hoverwave" onclick="event.stopPropagation()">
+                <div class="formula-row">
+                  <div><input class="formula-inp" type="number" id="fr-hoverwave-s" value="1" min="0.1" step="0.1"/><div class="formula-sublbl">Small</div></div>
+                  <span class="formula-colon">:</span>
+                  <div><input class="formula-inp" type="number" id="fr-hoverwave-l" value="1" min="0.1" step="0.1"/><div class="formula-sublbl">Large</div></div>
+                  <button class="formula-apply" onclick="applyFormula('hoverwave')">Apply</button>
+                </div>
+              </div>
+            </div>
+            <div class="style-btn" data-style="carve" id="sbtn-carve" onclick="selStyle('carve')">
+              <button class="edit-icon" onclick="toggleEditor(event,'carve')" title="Edit formula">✏</button>
+              <div class="sname">Carve</div>
+              <div class="sratio" id="sr-carve">Small : Large = 2 : 1</div>
+              <span class="stag" id="stg-carve">Small Heavy</span>
+              <div class="formula-editor" id="fed-carve" onclick="event.stopPropagation()">
+                <div class="formula-row">
+                  <div><input class="formula-inp" type="number" id="fr-carve-s" value="2" min="0.1" step="0.1"/><div class="formula-sublbl">Small</div></div>
+                  <span class="formula-colon">:</span>
+                  <div><input class="formula-inp" type="number" id="fr-carve-l" value="1" min="0.1" step="0.1"/><div class="formula-sublbl">Large</div></div>
+                  <button class="formula-apply" onclick="applyFormula('carve')">Apply</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quantity -->
+      <div class="panel">
+        <div class="ph"><span class="pt">Quantity</span><span style="font-size:10px;color:var(--muted)">Enter any one field</span></div>
+        <div class="pb">
+          <div class="flr"><span class="fl">Total</span><span class="abadge show" id="badge-total">Active</span></div>
+          <div class="fw"><input type="number" id="totalQty" value="10" min="0" step="0.01" oninput="handleInput('total')"/><span class="utag">kg</span></div>
+          <div class="or-div">or</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px">
+            <div>
+              <div class="flr"><span class="fl">Small</span><span class="abadge" id="badge-small">Active</span></div>
+              <div class="fw"><input type="number" id="smallQty" value="" min="0" step="0.01" placeholder="0.00" oninput="handleInput('small')" class="sm"/><span class="utag">kg</span></div>
+            </div>
+            <div>
+              <div class="flr"><span class="fl">Large</span><span class="abadge" id="badge-large">Active</span></div>
+              <div class="fw"><input type="number" id="largeQty" value="" min="0" step="0.01" placeholder="0.00" oninput="handleInput('large')" class="sm"/><span class="utag">kg</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Result -->
+    <div class="panel" style="margin-bottom:0">
+      <div class="ph"><span class="pt">Blend Result</span><span id="ratioLbl" style="font-size:11px;font-family:'DM Mono',monospace;color:var(--muted)">1:1</span></div>
+      <div class="pb">
+        <div class="rformula" id="formulaNote"><strong>Hoverwave</strong> — 1 part small + 1 part large</div>
+        <div class="rbar"><div class="rseg" id="smallSeg" style="flex:1;background:#D4C5A9"></div><div class="rseg" id="largeSeg" style="flex:1;background:#b8a98a"></div></div>
+        <div class="rlabels"><span id="smallPct">50% small</span><span id="largePct">50% large</span></div>
+        <div class="rcard" id="smallCard" style="background:#D4C5A9;color:#5a4a30">
+          <div class="rcard-lbl">Small Pellets</div><div class="rcard-val" id="smallVal">5.00</div><div class="rcard-sub">kilograms needed</div>
+          <div class="pdots" id="smallDots"></div>
+        </div>
+        <div class="rcard" id="largeCard" style="background:#b8a98a;color:#5a4a30">
+          <div class="rcard-lbl">Large Pellets</div><div class="rcard-val" id="largeVal">5.00</div><div class="rcard-sub">kilograms needed</div>
+          <div class="pdots" id="largeDots"></div>
+        </div>
+        <div class="trow"><span class="tlbl">Total blend</span><span class="tval" id="totalOut">10.00 kg</span></div>
+        <div class="rem-box"><div class="rem-box-header">Remaining after this blend</div><div class="rem-box-body" id="remBody"></div></div>
+        <button class="use-btn" id="useBtn" onclick="useBlend()">✓ Record Blend &amp; Update Remaining</button>
+        <div class="notes-wrap">
+          <div class="notes-lbl">Result / Notes <span class="notes-opt">optional</span></div>
+          <textarea class="nta" id="blendNotes" placeholder="e.g. Good mix, batch #12, smooth texture…"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ INVENTORY ══════════ -->
+<div class="page" id="page-inventory">
+  <div class="full-width">
+    <div class="panel">
+      <div class="ph"><span class="pt">Add Stock</span></div>
+      <div class="pb">
+        <div class="sf-grid">
+          <div><div class="form-lbl">Color</div><select id="stkColor"><option value="beige">Beige</option><option value="off-white">Off-white</option><option value="gray">Gray</option><option value="black">Black</option></select></div>
+          <div><div class="form-lbl">Size</div><select id="stkSize"><option value="small">Small</option><option value="large">Large</option></select></div>
+          <div><div class="form-lbl">Quantity (kg)</div><div class="fw"><input type="number" id="stkQty" min="0" step="0.01" placeholder="0.00" class="mini"/><span class="utag">kg</span></div></div>
+          <button class="add-btn" onclick="addStock()">+ Add</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="ph"><span class="pt">Current Stock — Remaining</span><span id="totalStockLbl" style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace">0.00 kg total</span></div>
+      <div class="pb"><div class="sov-grid" id="sovGrid"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ TRANSACTIONS ══════════ -->
+<div class="page" id="page-transactions">
+  <div class="full-width">
+    <div class="panel">
+      <div class="ph">
+        <span class="pt">Transaction History</span>
+        <button onclick="clearTx()" style="font-size:11px;color:var(--red);background:none;border:none;cursor:pointer;font-family:inherit;font-weight:500">Clear All</button>
+      </div>
+      <div id="txBody"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<footer>PelletBlend — synced in real-time via Firebase across all your devices</footer>
+
+<!-- Plain script: login runs outside module so onclick works directly -->
+<script>
+  const CREDS = { username:'sveneranda', password:'110325' };
+  const MAX_ATTEMPTS = 5, LOCK_SECONDS = 60;
+  let attempts = 0, lockUntil = 0, lockInterval = null;
+
+  function doLogin() {
+    const now = Date.now(); if (now < lockUntil) return;
+    const un  = document.getElementById('unInput').value.trim();
+    const pw  = document.getElementById('pwInput').value;
+    const errEl = document.getElementById('loginError');
+    const attEl = document.getElementById('loginAttempts');
+    document.getElementById('unInput').classList.remove('err');
+    document.getElementById('pwInput').classList.remove('err');
+    errEl.textContent = '';
+
+    if (un === CREDS.username && pw === CREDS.password) {
+      attempts = 0;
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+      // tell the module to start loading
+      window._startApp && window._startApp();
+    } else {
+      attempts++;
+      document.getElementById('unInput').classList.add('err');
+      document.getElementById('pwInput').classList.add('err');
+      document.getElementById('pwInput').value = '';
+      if (attempts >= MAX_ATTEMPTS) {
+        lockUntil = Date.now() + LOCK_SECONDS * 1000;
+        document.getElementById('loginForm').classList.add('hidden');
+        document.getElementById('lockedBox').classList.remove('hidden');
+        let rem = LOCK_SECONDS;
+        document.getElementById('lockTimer').textContent = `Try again in ${rem}s`;
+        lockInterval = setInterval(() => {
+          rem--;
+          document.getElementById('lockTimer').textContent = `Try again in ${rem}s`;
+          if (rem <= 0) {
+            clearInterval(lockInterval); attempts = 0; lockUntil = 0;
+            document.getElementById('loginForm').classList.remove('hidden');
+            document.getElementById('lockedBox').classList.add('hidden');
+            document.getElementById('unInput').classList.remove('err');
+            attEl.textContent = ''; errEl.textContent = '';
+          }
+        }, 1000);
+      } else {
+        const left = MAX_ATTEMPTS - attempts;
+        errEl.textContent = 'Incorrect username or password.';
+        attEl.textContent = `${left} attempt${left !== 1 ? 's' : ''} remaining`;
+      }
+    }
+  }
+
+  function togglePw() {
+    const inp = document.getElementById('pwInput');
+    inp.type = inp.type === 'password' ? 'text' : 'password';
+  }
+
+  function doLogout() {
+    if (!confirm('Log out of PelletBlend?')) return;
+    document.getElementById('loginScreen').classList.remove('hidden');
+    document.getElementById('unInput').value = '';
+    document.getElementById('pwInput').value = '';
+    document.getElementById('loginError').textContent = '';
+    document.getElementById('loginAttempts').textContent = '';
+    document.getElementById('unInput').classList.remove('err');
+    document.getElementById('pwInput').classList.remove('err');
+    setTimeout(() => document.getElementById('unInput').focus(), 100);
+  }
+
+  // bridge for module functions called by onclick
+  window.showPage    = function(id) { window._showPage    && window._showPage(id);   };
+  window.selColor    = function(c)  { window._selColor    && window._selColor(c);    };
+  window.selStyle    = function(s)  { window._selStyle    && window._selStyle(s);    };
+  window.toggleEditor= function(e,n){ window._toggleEditor&& window._toggleEditor(e,n);};
+  window.applyFormula= function(n)  { window._applyFormula&& window._applyFormula(n);};
+  window.handleInput = function(s,f){ window._handleInput && window._handleInput(s,f);};
+  window.useBlend    = function()   { window._useBlend    && window._useBlend();     };
+  window.addStock    = function()   { window._addStock    && window._addStock();     };
+  window.openNoteEdit= function(i)  { window._openNoteEdit&& window._openNoteEdit(i);};
+  window.saveNote    = function(i)  { window._saveNote    && window._saveNote(i);    };
+  window.clearTx     = function()   { window._clearTx     && window._clearTx();      };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('unInput').focus();
+  });
+</script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAm_xtTeBJQRGq9PVig2qGnK91FdqwuzWk",
+  authDomain: "pelletblend.firebaseapp.com",
+  databaseURL: "https://pelletblend-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "pelletblend",
+  storageBucket: "pelletblend.firebasestorage.app",
+  messagingSenderId: "392339938723",
+  appId: "1:392339938723:web:5fa11a36916a225fee8e16"
+};
+
+const app = initializeApp(firebaseConfig);
+const db  = getDatabase(app);
+const ROOT = 'pelletblend';
+
+/* ── CONSTANTS ── */
+const COLORS = {
+  'beige':     { light:'#D4C5A9', dark:'#b8a98a', text:'#5a4a30', label:'Beige',     dot:'#D4C5A9' },
+  'off-white': { light:'#F2EDE3', dark:'#ccc8be', text:'#6b6358', label:'Off-white', dot:'#F2EDE3' },
+  'gray':      { light:'#c0c0c0', dark:'#888',    text:'#333',    label:'Gray',      dot:'#9B9B9B' },
+  'black':     { light:'#555',    dark:'#2C2C2C', text:'#e0e0e0', label:'Black',     dot:'#2C2C2C' }
+};
+
+/* ── STATE ── */
+let STYLES = {
+  hoverwave: { small:1, large:1, lbl:'<strong>Hoverwave</strong> — 1 part small + 1 part large' },
+  carve:     { small:2, large:1, lbl:'<strong>Carve</strong> — 2 parts small + 1 part large' }
+};
+let stock = {
+  beige:{small:0,large:0}, 'off-white':{small:0,large:0},
+  gray:{small:0,large:0},  black:{small:0,large:0}
+};
+let txLog = [];
+let curColor='beige', curStyle='hoverwave', activeSrc='total';
+let lastSmall=5, lastLarge=5;
+let saveDebounce=null;
+
+/* called by plain-script login on success */
+window._startApp = function() { loadFirebaseData(); };
+
+/* ── SYNC UI ── */
+function setSyncState(s) {
+  const dot=document.getElementById('syncDot'), lbl=document.getElementById('syncLabel');
+  if(s==='synced')  { dot.className='sync-dot';         lbl.textContent='Synced'; }
+  if(s==='syncing') { dot.className='sync-dot syncing'; lbl.textContent='Saving…'; }
+  if(s==='offline') { dot.className='sync-dot offline'; lbl.textContent='Offline'; }
+}
+
+function scheduleSave() {
+  setSyncState('syncing');
+  if(saveDebounce) clearTimeout(saveDebounce);
+  saveDebounce = setTimeout(async ()=>{
+    try { await set(ref(db,ROOT),{stock,txLog,styles:STYLES}); setSyncState('synced'); }
+    catch(e) { setSyncState('offline'); showToast('Save failed — check connection.',true); }
+  }, 600);
+}
+
+/* ── FIREBASE LOAD ── */
+function loadFirebaseData() {
+  onValue(ref(db,ROOT),(snapshot)=>{
+    const data=snapshot.val();
+    if(data) {
+      if(data.stock)  stock=data.stock;
+      if(data.txLog)  txLog=Array.isArray(data.txLog)?data.txLog:Object.values(data.txLog);
+      if(data.styles) { STYLES=data.styles; applyLoadedStyles(); }
+    }
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    setSyncState('synced');
+    renderStock(); refreshDisplay(); renderTx();
+  },{onlyOnce:true});
+}
+
+function applyLoadedStyles() {
+  ['hoverwave','carve'].forEach(k=>{
+    const st=STYLES[k]; if(!st) return;
+    document.getElementById('sr-'+k).textContent=`Small : Large = ${st.small} : ${st.large}`;
+    const tag=st.small===st.large?'Equal Blend':st.small>st.large?'Small Heavy':'Large Heavy';
+    document.getElementById('stg-'+k).textContent=tag;
+    document.getElementById('fr-'+k+'-s').value=st.small;
+    document.getElementById('fr-'+k+'-l').value=st.large;
+  });
+  document.getElementById('ratioLbl').textContent=STYLES[curStyle].small+':'+STYLES[curStyle].large;
+}
+
+/* ── TABS ── */
+window._showPage = function(id) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  document.querySelector(`[onclick="showPage('${id}')"]`).classList.add('active');
+  if(id==='inventory')    renderStock();
+  if(id==='transactions') renderTx();
+};
+
+/* ── COLOR / STYLE ── */
+window._selColor = function(c) {
+  curColor=c;
+  document.querySelectorAll('.color-btn').forEach(b=>b.classList.toggle('active',b.dataset.color===c));
+  document.getElementById('selColorLbl').textContent=COLORS[c].label+' selected';
+  refreshDisplay();
+};
+
+window._selStyle = function(s) {
+  curStyle=s;
+  document.querySelectorAll('.style-btn').forEach(b=>b.classList.toggle('active',b.dataset.style===s));
+  document.getElementById('ratioLbl').textContent=STYLES[s].small+':'+STYLES[s].large;
+  handleInput(activeSrc,true);
+};
+
+window._toggleEditor = function(e,name) {
+  e.stopPropagation();
+  const ed=document.getElementById('fed-'+name);
+  const isOpen=ed.classList.contains('open');
+  document.querySelectorAll('.formula-editor').forEach(el=>el.classList.remove('open'));
+  if(!isOpen) {
+    ed.classList.add('open');
+    document.getElementById('fr-'+name+'-s').value=STYLES[name].small;
+    document.getElementById('fr-'+name+'-l').value=STYLES[name].large;
+  }
+};
+
+window._applyFormula = function(name) {
+  const s=parseFloat(document.getElementById('fr-'+name+'-s').value)||0;
+  const l=parseFloat(document.getElementById('fr-'+name+'-l').value)||0;
+  if(s<=0||l<=0){showToast('Both values must be > 0',true);return;}
+  STYLES[name].small=s; STYLES[name].large=l;
+  const tag=s===l?'Equal Blend':s>l?'Small Heavy':'Large Heavy';
+  STYLES[name].lbl=`<strong>${name.charAt(0).toUpperCase()+name.slice(1)}</strong> — ${s} part${s!==1?'s':''} small + ${l} part${l!==1?'s':''} large`;
+  document.getElementById('sr-'+name).textContent=`Small : Large = ${s} : ${l}`;
+  document.getElementById('stg-'+name).textContent=tag;
+  document.getElementById('fed-'+name).classList.remove('open');
+  if(curStyle===name){document.getElementById('ratioLbl').textContent=s+':'+l;handleInput(activeSrc,true);}
+  scheduleSave();
+  showToast(`${name} formula updated to ${s}:${l}`);
+};
+
+/* ── BIDIRECTIONAL QTY ── */
+function handleInput(src,fromStyle) {
+  activeSrc=src;
+  ['total','small','large'].forEach(id=>document.getElementById('badge-'+id).classList.toggle('show',id===src));
+  const st=STYLES[curStyle],parts=st.small+st.large;
+  const tE=document.getElementById('totalQty'),sE=document.getElementById('smallQty'),lE=document.getElementById('largeQty');
+  let total,small,large;
+  if(src==='total'){total=parseFloat(tE.value)||0;small=total*st.small/parts;large=total*st.large/parts;setComp(sE,small);setComp(lE,large);}
+  else if(src==='small'){small=parseFloat(sE.value)||0;large=small*st.large/st.small;total=small+large;setComp(tE,total);setComp(lE,large);}
+  else{large=parseFloat(lE.value)||0;small=large*st.small/st.large;total=small+large;setComp(tE,total);setComp(sE,small);}
+  lastSmall=small;lastLarge=large;
+  refreshDisplay(total,small,large);
+}
+window._handleInput = handleInput;
+
+function setComp(el,val){el.value=val>0?val.toFixed(2):'';el.classList.add('computed');}
+
+function makeDots(id,count,size,hex){
+  const c=document.getElementById(id);c.innerHTML='';
+  const n=Math.min(Math.round(count),14);
+  for(let i=0;i<n;i++){const d=document.createElement('div');d.className='dot';const s=size==='small'?6:11;d.style.cssText=`width:${s}px;height:${s}px;background:${hex};`;c.appendChild(d);}
+}
+
+function remClass(v){return v<0?'bad':v<5?'warn':'ok';}
+
+function refreshDisplay(total,small,large){
+  if(total===undefined){
+    const st=STYLES[curStyle],parts=st.small+st.large;
+    total=parseFloat(document.getElementById('totalQty').value)||0;
+    small=total*st.small/parts;large=total*st.large/parts;lastSmall=small;lastLarge=large;
+  }
+  const st=STYLES[curStyle],col=COLORS[curColor],parts=st.small+st.large;
+  const sp=Math.round(st.small/parts*100);
+  document.getElementById('smallVal').textContent=small.toFixed(2);
+  document.getElementById('largeVal').textContent=large.toFixed(2);
+  document.getElementById('totalOut').textContent=total.toFixed(2)+' kg';
+  document.getElementById('formulaNote').innerHTML=st.lbl;
+  document.getElementById('smallPct').textContent=sp+'% small';
+  document.getElementById('largePct').textContent=(100-sp)+'% large';
+  document.getElementById('smallSeg').style.flex=st.small;
+  document.getElementById('largeSeg').style.flex=st.large;
+  document.getElementById('smallSeg').style.background=col.light;
+  document.getElementById('largeSeg').style.background=col.dark;
+  document.getElementById('smallCard').style.cssText=`background:${col.light};color:${col.text}`;
+  document.getElementById('largeCard').style.cssText=`background:${col.dark};color:${col.text}`;
+  makeDots('smallDots',small*2,'small',col.dark);
+  makeDots('largeDots',large*1.5,'large',col.light);
+  renderRemBox(small,large);
+}
+
+function renderRemBox(ns,nl){
+  const s=stock[curColor],col=COLORS[curColor];
+  const btn=document.getElementById('useBtn'),body=document.getElementById('remBody');
+  const remS=s.small-ns,remL=s.large-nl;
+  const canUse=remS>=0&&remL>=0&&(ns+nl)>0;
+  const dot=`<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${col.dot};border:1px solid rgba(0,0,0,.15);margin-right:4px;vertical-align:middle"></span>`;
+  if(s.small===0&&s.large===0){body.innerHTML=`<span style="color:var(--muted)">${dot}No stock for <strong>${col.label}</strong>. Add in Inventory tab.</span>`;btn.disabled=true;return;}
+  body.innerHTML=`
+    <div class="rem-row"><span class="rem-size">${dot}Small</span><span class="rem-nums"><span style="color:var(--muted)">${s.small.toFixed(2)}</span><span style="color:var(--red);font-size:10px">− ${ns.toFixed(2)}</span><span style="color:var(--muted);font-size:10px">→</span><span class="rem-left ${remClass(remS)}">${remS.toFixed(2)} kg</span></span></div>
+    <div class="rem-row" style="margin-top:5px"><span class="rem-size">&nbsp;&nbsp;&nbsp;&nbsp;Large</span><span class="rem-nums"><span style="color:var(--muted)">${s.large.toFixed(2)}</span><span style="color:var(--red);font-size:10px">− ${nl.toFixed(2)}</span><span style="color:var(--muted);font-size:10px">→</span><span class="rem-left ${remClass(remL)}">${remL.toFixed(2)} kg</span></span></div>
+    ${!canUse&&(ns+nl)>0?`<div style="margin-top:8px;font-size:10px;color:var(--red)">⚠ Insufficient stock. Add more in Inventory.</div>`:''}`;
+  btn.disabled=!canUse;
+}
+
+/* ── RECORD BLEND ── */
+window._useBlend = function(){
+  const small=lastSmall,large=lastLarge,total=small+large;
+  if(total<=0){showToast('Enter a quantity first.',true);return;}
+  stock[curColor].small=Math.max(0,stock[curColor].small-small);
+  stock[curColor].large=Math.max(0,stock[curColor].large-large);
+  const notes=document.getElementById('blendNotes').value.trim();
+  const now=new Date();
+  txLog.unshift({type:'blend',date:now.toLocaleDateString(),time:now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),color:curColor,style:curStyle,small,large,total,remSmall:stock[curColor].small,remLarge:stock[curColor].large,notes});
+  document.getElementById('blendNotes').value='';
+  scheduleSave();refreshDisplay(total,small,large);
+  showToast(`Blend recorded — ${small.toFixed(2)} kg S + ${large.toFixed(2)} kg L used.`);
+};
+
+/* ── ADD STOCK ── */
+window._addStock = function(){
+  const color=document.getElementById('stkColor').value;
+  const size=document.getElementById('stkSize').value;
+  const qty=parseFloat(document.getElementById('stkQty').value)||0;
+  if(qty<=0){showToast('Enter a valid quantity.',true);return;}
+  stock[color][size]+=qty;
+  document.getElementById('stkQty').value='';
+  const now=new Date();
+  txLog.unshift({type:'stock-in',date:now.toLocaleDateString(),time:now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),color,size,qty,remSmall:stock[color].small,remLarge:stock[color].large});
+  scheduleSave();renderStock();refreshDisplay();
+  showToast(`Added ${qty.toFixed(2)} kg — ${COLORS[color].label} ${size}.`);
+};
+
+/* ── RENDER STOCK ── */
+function renderStock(){
+  const grid=document.getElementById('sovGrid');let totalKg=0;grid.innerHTML='';
+  const maxRef=Math.max(...Object.values(stock).flatMap(s=>[s.small,s.large]),1);
+  Object.entries(COLORS).forEach(([key,col])=>{
+    const s=stock[key];totalKg+=s.small+s.large;
+    const sp=Math.min(100,s.small/maxRef*100),lp=Math.min(100,s.large/maxRef*100);
+    const lowS=s.small>0&&s.small<5,lowL=s.large>0&&s.large<5;
+    grid.innerHTML+=`<div class="sov-card"><div class="sov-head"><div class="sov-dot" style="background:${col.dot}"></div><span class="sov-name">${col.label}</span></div><div class="sov-body"><div class="sov-row"><span class="sov-type">Small</span><span class="sov-val${lowS?' low':''}">${s.small.toFixed(2)} kg</span></div><div class="bar-wrap"><div class="bar-fill${lowS?' low':''}" style="width:${sp}%"></div></div><div class="sov-row"><span class="sov-type">Large</span><span class="sov-val${lowL?' low':''}">${s.large.toFixed(2)} kg</span></div><div class="bar-wrap"><div class="bar-fill${lowL?' low':''}" style="width:${lp}%"></div></div><div class="sov-total">${(s.small+s.large).toFixed(2)} kg total</div></div></div>`;
+  });
+  document.getElementById('totalStockLbl').textContent=totalKg.toFixed(2)+' kg total';
+}
+
+/* ── RENDER TRANSACTIONS ── */
+function renderTx(){
+  const body=document.getElementById('txBody');
+  if(!txLog.length){body.innerHTML=`<div class="empty-state"><span class="empty-icon">📋</span>No transactions yet.<br>Add stock in Inventory or record a blend.</div>`;return;}
+  const rows=txLog.map((tx,i)=>{
+    const col=COLORS[tx.color];
+    const pill=`<span class="cpill"><span class="cpip" style="background:${col.dot}"></span>${col.label}</span>`;
+    const rS=tx.remSmall,rL=tx.remLarge;
+    const remCell=`<div class="rem-cell">S: <span class="${remClass(rS)}">${rS.toFixed(2)} kg</span><br>L: <span class="${remClass(rL)}">${rL.toFixed(2)} kg</span></div>`;
+    const nt=tx.notes||'';
+    const notesCell=tx.type==='blend'
+      ?`<div class="res-cell${nt?'':' empty'}" id="nc-${i}"><span id="nt-${i}">${nt||'—'}</span><br><button class="res-edit-btn" onclick="openNoteEdit(${i})">✏ edit</button><div class="iew" id="ne-${i}" style="display:none"><textarea id="nta-${i}" rows="2">${nt}</textarea><button class="isb" onclick="saveNote(${i})">Save</button></div></div>`
+      :`<div class="res-cell empty">—</div>`;
+    if(tx.type==='stock-in'){
+      return`<tr><td><span class="chip in">＋ Stock In</span></td><td>${pill}</td><td style="color:var(--muted);font-size:11px">${tx.size==='small'?'Small':'Large'} pellets</td><td class="amt pos">+${tx.qty.toFixed(2)} kg</td><td>—</td><td>${remCell}</td><td>${notesCell}</td><td style="font-size:11px;color:var(--muted);white-space:nowrap">${tx.date}<br>${tx.time}</td></tr>`;
+    }else{
+      const sn=tx.style.charAt(0).toUpperCase()+tx.style.slice(1);
+      return`<tr><td><span class="chip blend">⬡ Blend</span></td><td>${pill}</td><td style="color:var(--muted);font-size:11px">${sn}</td><td class="amt neg">−${tx.total.toFixed(2)} kg</td><td style="font-size:11px;color:var(--muted)">${tx.small.toFixed(2)} S<br>${tx.large.toFixed(2)} L</td><td>${remCell}</td><td>${notesCell}</td><td style="font-size:11px;color:var(--muted);white-space:nowrap">${tx.date}<br>${tx.time}</td></tr>`;
+    }
+  }).join('');
+  body.innerHTML=`<div class="tx-wrap"><table><thead><tr><th>Type</th><th>Color</th><th>Style/Size</th><th>Amount</th><th>Breakdown</th><th>Remaining After</th><th>Result/Notes</th><th>Date &amp; Time</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+window._openNoteEdit = function(i){
+  document.querySelectorAll('.iew').forEach(el=>el.style.display='none');
+  const w=document.getElementById('ne-'+i);if(w)w.style.display='flex';
+};
+
+window._saveNote = function(i){
+  const ta=document.getElementById('nta-'+i);
+  const val=ta?ta.value.trim():'';
+  txLog[i].notes=val;
+  const te=document.getElementById('nt-'+i),ce=document.getElementById('nc-'+i);
+  if(te)te.textContent=val||'—';
+  if(ce)ce.classList.toggle('empty',!val);
+  const w=document.getElementById('ne-'+i);if(w)w.style.display='none';
+  scheduleSave();showToast('Result saved.');
+};
+
+window._clearTx = function(){
+  if(!confirm('Clear all transaction history?')) return;
+  txLog=[];scheduleSave();renderTx();
+};
+
+function showToast(msg,err){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className='toast'+(err?' error':'');
+  t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200);
+}
+
+['totalQty','smallQty','largeQty'].forEach(id=>{
+  document.getElementById(id).addEventListener('focus',function(){this.classList.remove('computed');});
+});
+</script>
+</body>
+</html>
